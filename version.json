@@ -1,0 +1,10 @@
+{
+  "latest_version": "1.0.3",
+  "min_version": "1.0.0",
+  "force_update": false,
+  "title_tr": "YENİ SÜRÜM VAR!",
+  "body_tr": "Yeni sürüm yayınlandı. Google Play'den güncelle.",
+  "title_en": "UPDATE AVAILABLE!",
+  "body_en": "A new version is live. Update on Google Play.",
+  "play_url": "https://play.google.com/store/apps/details?id=com.seninpaket.flipphoneskate"
+}
