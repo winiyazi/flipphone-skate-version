@@ -1171,7 +1171,6 @@ func _finish_trick(airtime: float, rot: Vector3) -> void:
 	var rotation_magnitude: float = maxf(absf(rot.x), maxf(absf(rot.y), absf(rot.z)))
 	if not _direct_simulation and base_name != "OLLIE" and (
 		_flight_sample_count == 0
-		or _rotation_sample_count == 0
 		or rotation_magnitude < min_valid_rotation_deg
 	):
 		base_name = "OLLIE"

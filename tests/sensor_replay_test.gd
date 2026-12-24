@@ -15,11 +15,12 @@ func _initialize() -> void:
 func _run_tests() -> void:
 	_test_confirmed_gyro_landing_emits_once()
 	_test_no_midair_rotation_falls_back_to_ollie()
+	_test_slow_midair_rotation_is_not_discarded()
 	_test_magnetometer_fusion_mode()
 	_test_accel_only_mode_is_scoped()
 	_test_stance_names_do_not_prefix_footed_tricks()
 	if _failures == 0:
-		print("PASS: 5 deterministic sensor replay scenarios")
+		print("PASS: 6 deterministic sensor replay scenarios")
 	quit(1 if _failures > 0 else 0)
 
 
@@ -45,6 +46,29 @@ func _test_no_midair_rotation_falls_back_to_ollie() -> void:
 	_assert(sensor.replay_sensor_samples(_flight_samples(false, false)), "stationary flight replay should be accepted")
 	_assert(counts["landed"] == 1, "stationary flight should still confirm its landing")
 	_assert(counts["tricks"] == 1 and counts["name"] == "OLLIE", "rotation outside the air window must not count as a flip")
+	sensor.free()
+
+
+func _test_slow_midair_rotation_is_not_discarded() -> void:
+	var counts := {"airborne": 0, "landed": 0, "tricks": 0, "name": "", "rotation": Vector3.ZERO}
+	var sensor = _new_sensor(counts)
+	var samples: Array[Dictionary] = []
+	for _i in range(10):
+		samples.append(_sample(Vector3(0.0, 0.0, 9.81), Vector3(0.01, 0.0, 0.0), Vector3.ZERO, 0.0167))
+	for _i in range(2):
+		samples.append(_sample(Vector3(0.0, 0.0, 0.2), Vector3.ZERO, Vector3.ZERO, 0.0167))
+	for _i in range(180):
+		samples.append(_sample(Vector3(0.0, 0.0, 0.2), Vector3(0.0, 1.15, 0.0), Vector3.ZERO, 0.0167))
+	samples.append(_sample(Vector3(0.0, 0.0, 24.0), Vector3.ZERO, Vector3.ZERO, 0.0167))
+	for _i in range(24):
+		samples.append(_sample(Vector3(0.0, 0.0, 9.81), Vector3.ZERO, Vector3.ZERO, 0.0167))
+
+	_assert(sensor.replay_sensor_samples(samples), "slow gyro replay should be accepted")
+	_assert(counts["landed"] == 1, "slow rotating flight should confirm its landing")
+	var total_rotation: Vector3 = counts["rotation"]
+	_assert(absf(total_rotation.y) >= 142.0, "replay should accumulate a full flip despite sub-gate sample increments")
+	_assert(sensor.telemetry_line().contains("rotation_samples=0"), "the trace should stay below the per-sample rotation gate")
+	_assert(counts["tricks"] == 1 and counts["name"] == "KICKFLIP", "accumulated in-air rotation should classify even when each sample step is below the per-frame gate")
 	sensor.free()
 
 
@@ -85,9 +109,10 @@ func _new_sensor(counts: Dictionary):
 	sensor.landed.connect(func(_airtime: float) -> void:
 		counts["landed"] += 1
 	)
-	sensor.trick_completed.connect(func(trick_name: String, _points: int, _airtime: float, _rotation: Vector3) -> void:
+	sensor.trick_completed.connect(func(trick_name: String, _points: int, _airtime: float, total_rotation: Vector3) -> void:
 		counts["tricks"] += 1
 		counts["name"] = trick_name
+		counts["rotation"] = total_rotation
 	)
 	return sensor
 
@@ -124,12 +149,12 @@ func _fusion_flight_samples() -> Array[Dictionary]:
 	return samples
 
 
-func _sample(accel: Vector3, gyro: Vector3, mag: Vector3 = Vector3.ZERO) -> Dictionary:
+func _sample(accel: Vector3, gyro: Vector3, mag: Vector3 = Vector3.ZERO, dt: float = 0.05) -> Dictionary:
 	return {
 		"accel": accel,
 		"gyro": gyro,
 		"mag": mag,
-		"dt": 0.05,
+		"dt": dt,
 	}
 
 
